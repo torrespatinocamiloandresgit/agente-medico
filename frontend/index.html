@@ -639,9 +639,24 @@
     return out.join('\n');
   }
 
+  function obtenerVozEspanol(langPreferido) {
+    if (!('speechSynthesis' in window)) return null;
+    const voces = window.speechSynthesis.getVoices() || [];
+    const pref = (langPreferido || 'es-CO').toLowerCase();
+    const prefBase = pref.split('-')[0]; // 'es'
+
+    return (
+      voces.find(v => v.lang.toLowerCase() === pref) ||
+      voces.find(v => v.lang.toLowerCase().startsWith(prefBase + '-')) ||
+      voces.find(v => v.lang.toLowerCase() === prefBase) ||
+      null
+    );
+  }
+
   function speakSpanish(text) {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window) || !text) return;
     window.speechSynthesis.cancel();
+
     const cleanText = text
       .replace(/\|/g, ' ')
       .replace(/[-]{2,}/g, ' ')
@@ -649,13 +664,19 @@
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 1400);
+
     const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.lang = voiceLangInput.value.trim() || 'es-CO';
+    const langCode = voiceLangInput.value.trim() || 'es-CO';
+    utterance.lang = langCode;
     utterance.rate = 1.0;
+
+    const voz = obtenerVozEspanol(langCode);
+    if (voz) utterance.voice = voz;
+
     window.speechSynthesis.speak(utterance);
   }
 
-  function appendMessage(role, text, imageUrl = null, meta = '') {
+  function appendMessage(role, text, imageUrl = null, meta = '', autoSpeak = false) {
     const wrap = document.createElement('div');
     wrap.className = `msg ${role}`;
 
@@ -704,6 +725,10 @@
 
     logEl.appendChild(wrap);
     logEl.scrollTop = logEl.scrollHeight;
+
+    if (role === 'agent' && autoSpeak && autoVoice && text) {
+      speakSpanish(text);
+    }
   }
 
   async function checkHealth() {
@@ -816,11 +841,42 @@
     }
   });
 
+  const bienvenida = 'Hola, soy tu **Agente Médico**. Adjunta una imagen médica con el botón **📷 Imagen** y dime qué deseas revisar. Te responderé en español con lectura de voz disponible.';
+
+  let bienvenidaHablada = false;
+
+  function intentarBienvenida(desdeInteraccion = false) {
+    if (bienvenidaHablada || !autoVoice) return;
+    if (!('speechSynthesis' in window)) return;
+
+    if (desdeInteraccion) {
+      try { window.speechSynthesis.resume(); } catch {}
+    }
+
+    speakSpanish(bienvenida);
+
+    // Solo damos por reproducida si vino de interacción del usuario
+    // o si el navegador efectivamente puso speaking/pending en marcha
+    if (desdeInteraccion || window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      bienvenidaHablada = true;
+    }
+  }
+
   checkHealth();
-  appendMessage(
-    'agent',
-    'Hola, soy tu **Agente Médico**. Adjunta una imagen médica con el botón **📷 Imagen** y dime qué deseas revisar. Te responderé en español con lectura de voz disponible.'
-  );
+  appendMessage('agent', bienvenida, null, '', false);
+
+  // Intento inicial suave al cargar y al cargar voces (sin bloquear el clic posterior)
+  setTimeout(() => intentarBienvenida(false), 150);
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.addEventListener(
+      'voiceschanged',
+      () => intentarBienvenida(false),
+      { once: true }
+    );
+  }
+
+  // En el primer clic o toque en la ventana, garantiza que se reproduzca si aún no sonó
+  window.addEventListener('pointerdown', () => intentarBienvenida(true), { once: true });
 </script>
 </body>
 </html>
