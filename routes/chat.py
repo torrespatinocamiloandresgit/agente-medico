@@ -3,15 +3,14 @@
   routes/chat.py — Endpoint POST /chat
   Seminario: Agentes de IA · Sesión 5
 
-  Maneja conversaciones con el agente.
+  Maneja conversaciones en español con el agente.
   Mantiene memoria por session_id.
 ============================================================
 """
 
 from fastapi import APIRouter, HTTPException
-from models.schemas import ChatRequest, ChatResponse, ErrorResponse
 from core.agent_core import agente_service
-import os
+from models.schemas import ChatRequest, ChatResponse, ErrorResponse
 
 router = APIRouter()
 
@@ -20,7 +19,7 @@ router = APIRouter()
     "/chat",
     response_model=ChatResponse,
     summary="Conversar con el agente",
-    description="Envía un mensaje al agente y recibe su respuesta. Mantiene memoria por session_id.",
+    description="Envía un mensaje en español al agente y recibe su respuesta. Mantiene memoria por session_id.",
     responses={500: {"model": ErrorResponse}},
 )
 async def chat(request: ChatRequest):
@@ -28,11 +27,8 @@ async def chat(request: ChatRequest):
     POST /chat
 
     Body:
-        mensaje:    El texto del usuario
+        mensaje:    El texto del usuario en español
         session_id: Identificador de sesión (opcional, default: "default")
-
-    Returns:
-        ChatResponse con la respuesta del agente
     """
     try:
         resultado = agente_service.chat(
@@ -42,7 +38,7 @@ async def chat(request: ChatRequest):
         return ChatResponse(
             respuesta=resultado["respuesta"],
             session_id=request.session_id,
-            modelo=agente_service.modelo,
+            modelo=getattr(agente_service, "modelo", "openai/gpt-oss-120b"),
             categoria=resultado.get("categoria"),
             fuentes=resultado.get("fuentes", []),
         )
@@ -50,7 +46,6 @@ async def chat(request: ChatRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# ✏️ MODIFICA AQUÍ: agrega endpoints relacionados con chat
 @router.delete(
     "/chat/{session_id}",
     summary="Limpiar sesión",

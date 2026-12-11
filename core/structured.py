@@ -1,10 +1,6 @@
 """
 core/structured.py — Esquemas Pydantic para Salida Estructurada
 Seminario: Agentes de IA · Sesión 6 (Despliegue)
-
-Mismo concepto de la Sesión 2 (Structured Output): en vez de dejar
-que el modelo redacte libremente, le damos un "formulario" con
-casillas fijas que tiene que llenar siempre igual.
 """
 
 from typing import List
@@ -12,15 +8,17 @@ from pydantic import BaseModel, Field
 
 
 class Alerta(BaseModel):
-    """Una alerta o riesgo detectado para el reporte ejecutivo."""
-    area: str = Field(description="Área afectada: Ventas, RRHH, Operaciones, Finanzas, etc.")
-    descripcion: str = Field(description="Descripción concreta del riesgo o alerta")
-    accion_recomendada: str = Field(description="Acción concreta recomendada")
+    """Un signo de alarma, riesgo o consideración relevante en la orientación."""
+    area: str = Field(
+        description="Ámbito o aspecto: Hallazgo visual, Seguimiento clínico, Síntoma asociado, etc."
+    )
+    descripcion: str = Field(description="Descripción clara y objetiva de la observación o riesgo")
+    accion_recomendada: str = Field(description="Acción prudente o consulta recomendada")
 
 
 class ReporteEjecutivo(BaseModel):
-    """Reporte ejecutivo estructurado para TechnoDistrib S.A.S."""
-    resumen_ejecutivo: str = Field(description="Resumen del reporte en 2-3 oraciones")
-    alertas: List[Alerta] = Field(default_factory=list, description="Alertas o riesgos detectados")
-    oportunidades: List[str] = Field(default_factory=list, description="Oportunidades identificadas")
-    recomendaciones: List[str] = Field(default_factory=list, description="Recomendaciones priorizadas")
+    """Resumen estructurado orientativo en español (no constituye diagnóstico médico)."""
+    resumen_ejecutivo: str = Field(description="Resumen general orientativo en 2-3 oraciones")
+    alertas: List[Alerta] = Field(default_factory=list, description="Signos de alarma o puntos de atención")
+    oportunidades: List[str] = Field(default_factory=list, description="Aspectos favorables o datos útiles a reunir")
+    recomendaciones: List[str] = Field(default_factory=list, description="Preguntas o pasos sugeridos para consulta médica")

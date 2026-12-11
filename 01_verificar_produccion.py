@@ -19,9 +19,9 @@ import sys
 
 # ─────────────────────────────────────────────────────────
 #  ✏️ MODIFICA AQUÍ — URL de tu proyecto en Railway
-#  Formato: https://tu-proyecto.railway.app
+#  Formato: mi-agente-ia-production-268c6442.up.railway.app
 # ─────────────────────────────────────────────────────────
-URL_PRODUCCION = "https://TU-PROYECTO.railway.app"
+URL_PRODUCCION = "https://agente-medico-production.up.railway.app"
 
 # URL local para comparar
 URL_LOCAL = "http://localhost:8000"

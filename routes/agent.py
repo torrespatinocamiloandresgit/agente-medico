@@ -8,18 +8,26 @@
 ============================================================
 """
 
+from typing import Optional
 from fastapi import APIRouter, HTTPException
-from models.schemas import AgentRequest, AgentResponse, ErrorResponse
+from pydantic import BaseModel, Field
 from core.agent_core import agente_service
+from models.schemas import AgentRequest, AgentResponse, ErrorResponse
 
 router = APIRouter()
+
+
+class OrientacionClinicaRequest(BaseModel):
+    hallazgos_imagen: str = Field(..., description="Descripción visual o nota previa de la imagen")
+    contexto_paciente: Optional[str] = Field(None, description="Edad, síntomas o antecedentes relevantes")
+    session_id: str = Field("default", description="Identificador de sesión")
 
 
 @router.post(
     "/agent",
     response_model=AgentResponse,
     summary="Ejecutar tarea con el agente",
-    description="Ejecuta una tarea específica. Permite pasar contexto adicional.",
+    description="Ejecuta una tarea específica en español. Permite pasar contexto adicional.",
     responses={500: {"model": ErrorResponse}},
 )
 async def ejecutar_agente(request: AgentRequest):
@@ -30,9 +38,6 @@ async def ejecutar_agente(request: AgentRequest):
         tarea:      Descripción de la tarea a ejecutar
         contexto:   Información adicional (opcional)
         session_id: Identificador de sesión
-
-    Returns:
-        AgentResponse con el resultado de la tarea
     """
     try:
         resultado = agente_service.ejecutar_tarea(
@@ -51,8 +56,36 @@ async def ejecutar_agente(request: AgentRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# ✏️ MODIFICA AQUÍ: agrega endpoints específicos de tu dominio
-# Ejemplo para un agente médico:
-# @router.post("/agent/diagnostico")
-# async def analizar_caso(caso: CasoClinicoRequest):
-#     ...
+@router.post(
+    "/agent/orientacion-imagen",
+    response_model=AgentResponse,
+    summary="Generar guía orientativa desde hallazgos de imagen",
+    description="Estructura hipótesis orientativas, preguntas para consulta y signos de alarma en español.",
+    responses={500: {"model": ErrorResponse}},
+)
+async def orientacion_imagen(payload: OrientacionClinicaRequest):
+    tarea_estructurada = (
+        "Con base en los hallazgos de imagen y el contexto clínico, redacta en español: "
+        "1) Resumen orientativo, 2) Posibles causas a descartar por un médico, "
+        "3) Preguntas clave para consulta y 4) Signos de alarma. "
+        "Aclara que no es un diagnóstico médico definitivo."
+    )
+    contexto_combinado = f"Hallazgos de imagen: {payload.hallazgos_imagen}"
+    if payload.contexto_paciente:
+        contexto_combinado += f"\nContexto adicional: {payload.contexto_paciente}"
+
+    try:
+        resultado = agente_service.ejecutar_tarea(
+            tarea=tarea_estructurada,
+            contexto=contexto_combinado,
+            session_id=payload.session_id,
+        )
+        return AgentResponse(
+            resultado=resultado["respuesta"],
+            tarea="orientacion-imagen",
+            session_id=payload.session_id,
+            categoria=resultado.get("categoria", "salud_imagen"),
+            fuentes=resultado.get("fuentes", []),
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
