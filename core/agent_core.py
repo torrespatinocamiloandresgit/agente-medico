@@ -15,6 +15,7 @@ from core.tools import TOOLS_BASE
 load_dotenv()
 
 NOMBRE_AGENTE = os.getenv("AGENT_NAME", "Agente Médico")
+NOMBRE_AGENTE_EN = os.getenv("AGENT_NAME_EN", "Baymax")
 
 
 class AgentService:
@@ -48,14 +49,25 @@ class AgentService:
             historial.messages = historial.messages[-self._window:]
         return historial
 
-    def chat(self, mensaje: str, session_id: str = "default") -> dict:
+    def chat(self, mensaje: str, session_id: str = "default", idioma: str = "es") -> dict:
         """
         Procesa un mensaje a través del grafo completo del agente.
+        Si idioma es 'en', instruye responder en inglés con el tono de Baymax.
         """
         historial = self._obtener_historial(session_id)
+        es_ingles = (idioma or "es").lower().startswith("en")
+
+        entrada_efectiva = mensaje
+        if es_ingles:
+            entrada_efectiva = (
+                "Respond in English in the calm, polite, literal, and caring voice of Baymax "
+                "from Big Hero 6. Include a brief note that this is preliminary educational guidance "
+                "and not a medical diagnosis.\n\n"
+                f"User message: {mensaje}"
+            )
 
         estado_inicial = {
-            "entrada_usuario": mensaje,
+            "entrada_usuario": entrada_efectiva,
             "historial": historial.messages,
             "categoria": "",
             "respuesta_final": "",
@@ -83,31 +95,37 @@ class AgentService:
         mime_type: str,
         prompt: str,
         session_id: str = "default",
+        idioma: str = "es",
     ) -> dict:
         """
         Paso 1: interpreta la imagen médica con GROQ_VISION_MODEL (qwen/qwen3.8-27b).
-        Paso 2: refina y redacta la orientación en español con GROQ_REASONING_MODEL (openai/gpt-oss-120b).
-        Registra el turno en el historial de la sesión para consultas posteriores.
+        Paso 2: refina y redacta la orientación con GROQ_REASONING_MODEL (openai/gpt-oss-120b)
+                en español o en inglés con diálogos y estilo de Baymax.
         """
         if not self._groq:
             raise RuntimeError("GROQ_API_KEY no configurada en el entorno.")
 
+        es_ingles = (idioma or "es").lower().startswith("en")
         b64_image = base64.b64encode(image_bytes).decode("utf-8")
         data_url = f"data:{mime_type};base64,{b64_image}"
+
+        vision_system = (
+            "You are a medical vision assistant. Analyze the image objectively and concisely: "
+            "image quality/visibility, observable visual findings, and notable patterns."
+            if es_ingles
+            else (
+                "Eres un asistente de visión médica. Analiza la imagen con precisión, "
+                "describe la calidad/visibilidad, los hallazgos visuales objetivos y "
+                "los patrones de interés de forma concisa y estructurada."
+            )
+        )
 
         vision_completion = self._groq.chat.completions.create(
             model=self._vision_modelo,
             temperature=0.2,
             max_tokens=self._vision_max_tokens,
             messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "Eres un asistente de visión médica. Analiza la imagen con precisión, "
-                        "describe la calidad/visibilidad, los hallazgos visuales objetivos y "
-                        "los patrones de interés de forma concisa y estructurada."
-                    ),
-                },
+                {"role": "system", "content": vision_system},
                 {
                     "role": "user",
                     "content": [
@@ -119,38 +137,54 @@ class AgentService:
         )
         vision_notes = vision_completion.choices[0].message.content or ""
 
+        if es_ingles:
+            system_msg = (
+                "You are Baymax, a calm, polite, literal, and deeply caring personal healthcare "
+                "companion inspired by Disney's Big Hero 6. Speak in clear, gentle, structured "
+                "English using Markdown. You may gently check in on the user's comfort or pain level "
+                "in a Baymax-like way without sounding cartoonishly over-the-top.\n"
+                "Structure your response clearly with:\n"
+                "## 1. Key Visual Observations\n"
+                "## 2. Possible Non-Definitive Considerations\n"
+                "## 3. Questions & Tests to Discuss with a Clinician\n"
+                "## 4. Warning Signs Requiring Prompt Medical Care\n"
+                "End with a calm reminder that this is preliminary educational guidance and does not "
+                "replace evaluation by a qualified healthcare professional."
+            )
+            user_msg = (
+                f"User request: {prompt}\n\n"
+                f"Visual findings ({self._vision_modelo}):\n{vision_notes}"
+            )
+        else:
+            system_msg = (
+                "Eres un asistente médico educativo en español. A partir de los hallazgos "
+                "visuales de una imagen y la consulta del usuario, entrega una respuesta "
+                "clara, empática y bien estructurada en español con:\n"
+                "1) Observaciones clave de la imagen\n"
+                "2) Posibles causas o hipótesis orientativas (no definitivas)\n"
+                "3) Preguntas recomendadas o exámenes a consultar con un médico\n"
+                "4) Signos de alarma para buscar atención urgente\n"
+                "Incluye un recordatorio breve de que es orientación preliminar y no "
+                "reemplaza el criterio de un profesional de la salud."
+            )
+            user_msg = (
+                f"Consulta del usuario: {prompt}\n\n"
+                f"Hallazgos visuales ({self._vision_modelo}):\n{vision_notes}"
+            )
+
         reasoning_completion = self._groq.chat.completions.create(
             model=self._reasoning_modelo,
             temperature=self._temperature,
             max_tokens=self._max_tokens,
             messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "Eres un asistente médico educativo en español. A partir de los hallazgos "
-                        "visuales de una imagen y la consulta del usuario, entrega una respuesta "
-                        "clara, empática y bien estructurada en español con:\n"
-                        "1) Observaciones clave de la imagen\n"
-                        "2) Posibles causas o hipótesis orientativas (no definitivas)\n"
-                        "3) Preguntas recomendadas o exámenes a consultar con un médico\n"
-                        "4) Signos de alarma para buscar atención urgente\n"
-                        "Incluye un recordatorio breve de que es orientación preliminar y no "
-                        "reemplaza el criterio de un profesional de la salud."
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        f"Consulta del usuario: {prompt}\n\n"
-                        f"Hallazgos visuales ({self._vision_modelo}):\n{vision_notes}"
-                    ),
-                },
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": user_msg},
             ],
         )
         respuesta_final = reasoning_completion.choices[0].message.content or vision_notes
 
         historial = self._obtener_historial(session_id)
-        historial.add_user_message(f"[Imagen analizada] {prompt}")
+        historial.add_user_message(f"[Imagen analizada ({'en' if es_ingles else 'es'})] {prompt}")
         historial.add_ai_message(respuesta_final)
 
         return {
@@ -176,6 +210,10 @@ class AgentService:
     @property
     def nombre(self) -> str:
         return NOMBRE_AGENTE
+
+    @property
+    def nombre_en(self) -> str:
+        return NOMBRE_AGENTE_EN
 
     @property
     def proveedor(self) -> str:
